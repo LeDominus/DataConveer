@@ -92,12 +92,14 @@ fn sqrt_speed_comparison() {
     let (rows, source) = load_rows();
     let n = rows.len();
 
-    let (sequential, seq_time) =
-        best_of(RUNS, || calc_sqrt(&rows, VALUE_COLUMN).expect("sequential failed"));
+    let (sequential, seq_time) = best_of(RUNS, || {
+        calc_sqrt(&rows, VALUE_COLUMN).expect("sequential failed")
+    });
     drop(sequential); // не держим в памяти оба результата одновременно
 
-    let (parallel, par_time) =
-        best_of(RUNS, || multi_threading_sqrt(&rows, VALUE_COLUMN).expect("parallel failed"));
+    let (parallel, par_time) = best_of(RUNS, || {
+        multi_threading_sqrt(&rows, VALUE_COLUMN).expect("parallel failed")
+    });
     drop(parallel);
 
     let seq_rate = n as f64 / seq_time.as_secs_f64();

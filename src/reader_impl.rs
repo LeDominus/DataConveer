@@ -2,18 +2,22 @@ use csv::{ReaderBuilder, StringRecord};
 use std::fs::File;
 use std::path::Path;
 
+use crate::error::PipelineError;
 use crate::schema::Schema;
 use crate::value::DataType;
-use crate::error::PipelineError;
 
 pub struct CsvSource {
     rdr: csv::Reader<File>,
     schema: Schema,
-    chunk_size: usize
+    chunk_size: usize,
 }
 
 impl CsvSource {
-    pub fn open(path: &Path, chunk_size: usize, dtypes: &[DataType]) -> Result<Self, PipelineError> {
+    pub fn open(
+        path: &Path,
+        chunk_size: usize,
+        dtypes: &[DataType],
+    ) -> Result<Self, PipelineError> {
         if chunk_size == 0 {
             return Err("chunk_size must be greater than zero".into());
         }
@@ -24,7 +28,7 @@ impl CsvSource {
         Ok(Self {
             rdr,
             schema,
-            chunk_size
+            chunk_size,
         })
     }
 

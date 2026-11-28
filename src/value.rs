@@ -5,7 +5,7 @@ pub enum DataType {
     Int,
     Float,
     Bool,
-    Str
+    Str,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -14,7 +14,7 @@ pub enum Value {
     Int(i64),
     Float(f64),
     Bool(bool),
-    Str(String)
+    Str(String),
 }
 
 impl DataType {
@@ -27,24 +27,26 @@ impl DataType {
                 .parse::<i64>()
                 .map(Value::Int)
                 .map_err(|e| format!("cannot parse '{raw}' as Int: {e}").into()),
-            
+
             DataType::Float if raw.trim().is_empty() => Ok(Value::Null),
             DataType::Float => {
-                let v = raw.trim().parse::<f64>()
+                let v = raw
+                    .trim()
+                    .parse::<f64>()
                     .map_err(|e| format!("cannot parse '{raw}' as Float: {e}"))?;
                 if !v.is_finite() {
                     return Err(format!("non-finite Float value '{raw}'").into());
                 }
                 Ok(Value::Float(v))
             }
-            
+
             DataType::Bool if raw.trim().is_empty() => Ok(Value::Null),
             DataType::Bool => match raw.trim() {
                 "true" | "1" => Ok(Value::Bool(true)),
                 "false" | "0" => Ok(Value::Bool(false)),
                 other => Err(format!("cannot parse '{other}' as Bool").into()),
             },
-            
+
             DataType::Str => Ok(Value::Str(raw.to_string())),
         }
     }
@@ -55,7 +57,7 @@ impl Value {
         match self {
             Value::Int(v) => Some(*v as f64),
             Value::Float(v) => Some(*v),
-            Value::Null | Value::Bool(_) | Value::Str(_) => None
+            Value::Null | Value::Bool(_) | Value::Str(_) => None,
         }
     }
 
@@ -71,5 +73,3 @@ impl Value {
         }
     }
 }
-
-    

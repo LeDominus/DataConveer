@@ -1,5 +1,5 @@
 use data_conveer::error::PipelineError;
-use data_conveer::pipeline::{run, PipelineConfig};
+use data_conveer::pipeline::{PipelineConfig, run};
 use data_conveer::value::DataType;
 use std::path::PathBuf;
 
@@ -16,7 +16,7 @@ fn main() -> Result<(), PipelineError> {
             DataType::Int,   // Count
             DataType::Float, // Ratio
             DataType::Int,   // Flag,
-            ],
+        ],
         value_column: "Value".to_string(),
         keep_temp: false,
     };

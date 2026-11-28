@@ -28,12 +28,7 @@ fn merge_writes_header_once_and_preserves_order() {
     .unwrap();
     write_chunk(&chunk_b, &headers(), &[record(&["3", "30"])]).unwrap();
 
-    merge_chunks(
-        &[chunk_a.clone(), chunk_b.clone()],
-        &headers(),
-        &output,
-    )
-    .unwrap();
+    merge_chunks(&[chunk_a.clone(), chunk_b.clone()], &headers(), &output).unwrap();
 
     let lines = common::read_lines(&output);
     assert_eq!(

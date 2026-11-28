@@ -2,7 +2,7 @@ mod common;
 
 use std::path::Path;
 
-use data_conveer::pipeline::{run, PipelineConfig};
+use data_conveer::pipeline::{PipelineConfig, run};
 use data_conveer::value::DataType;
 
 const INPUT_CSV: &str = "\
@@ -14,8 +14,7 @@ Timestamp,Value,Category,Count,Ratio,Flag
 2026-01-01T00:00:04Z,6.2500,E,4,0.0400,0
 ";
 
-const OUTPUT_HEADER: &str =
-    "Timestamp,Value,Category,Count,Ratio,Flag,Value_squared,Value_log10";
+const OUTPUT_HEADER: &str = "Timestamp,Value,Category,Count,Ratio,Flag,Value_squared,Value_log10";
 
 fn config(dir: &Path, input: &Path, output: &Path, chunk_size: usize) -> PipelineConfig {
     PipelineConfig {
@@ -172,10 +171,7 @@ fn run_handles_header_only_file() {
     let dir = common::temp_dir("pipeline_empty");
     let input = dir.join("input.csv");
     let output = dir.join("output.csv");
-    common::write_file(
-        &input,
-        "Timestamp,Value,Category,Count,Ratio,Flag\n",
-    );
+    common::write_file(&input, "Timestamp,Value,Category,Count,Ratio,Flag\n");
 
     let stats = run(&config(&dir, &input, &output, 2)).unwrap();
 

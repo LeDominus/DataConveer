@@ -129,11 +129,9 @@ fn from_headers_rejects_length_mismatch() {
 #[test]
 fn from_headers_delegates_validation_to_new() {
     // Дубликаты и пустые имена должны отвергаться так же, как в Schema::new.
-    assert!(Schema::from_headers(
-        &headers(&["id", "id"]),
-        &[DataType::Int, DataType::Int]
-    )
-    .is_err());
+    assert!(
+        Schema::from_headers(&headers(&["id", "id"]), &[DataType::Int, DataType::Int]).is_err()
+    );
 
     assert!(Schema::from_headers(&headers(&[""]), &[DataType::Str]).is_err());
 }
@@ -179,14 +177,7 @@ fn parse_record_parses_typed_values() {
     )
     .unwrap();
 
-    let row = record(&[
-        "2026-01-01T00:00:00Z",
-        "0.2500",
-        "A",
-        "0",
-        "0.0000",
-        "0",
-    ]);
+    let row = record(&["2026-01-01T00:00:00Z", "0.2500", "A", "0", "0.0000", "0"]);
 
     let values = schema.parse_record(&row).unwrap();
 
@@ -222,9 +213,7 @@ fn parse_record_rejects_wrong_arity() {
         "error must explain expected arity, got: {too_short}"
     );
 
-    assert!(schema
-        .parse_record(&record(&["a", "1", "extra"]))
-        .is_err());
+    assert!(schema.parse_record(&record(&["a", "1", "extra"])).is_err());
 }
 
 #[test]

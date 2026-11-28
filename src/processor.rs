@@ -2,7 +2,6 @@ use csv::StringRecord;
 use rayon::prelude::*;
 use std::error::Error;
 
-
 pub fn mean(data: &[StringRecord], col_index: usize) -> Option<f64> {
     let mut sum = 0.0;
     let mut count = 0;
@@ -32,7 +31,6 @@ pub fn var(data: &[StringRecord], col_index: usize) -> Option<f64> {
     let mut sum_sq = 0.0;
     let mut count = 0usize;
 
-
     for row in data {
         let Some(cell) = row.get(col_index) else {
             continue;
@@ -53,7 +51,10 @@ pub fn var(data: &[StringRecord], col_index: usize) -> Option<f64> {
     }
 }
 
-pub fn calc_sqrt(data: &[StringRecord], col_index: usize) -> Result<Vec<StringRecord>, Box<dyn Error>> {
+pub fn calc_sqrt(
+    data: &[StringRecord],
+    col_index: usize,
+) -> Result<Vec<StringRecord>, Box<dyn Error>> {
     let mut updated_data = Vec::with_capacity(data.len());
 
     for row in data {
@@ -76,7 +77,10 @@ pub fn calc_sqrt(data: &[StringRecord], col_index: usize) -> Result<Vec<StringRe
     Ok(updated_data)
 }
 
-pub fn calc_log(data: &[StringRecord], col_index: usize) -> Result<Vec<StringRecord>, Box<dyn Error>> {
+pub fn calc_log(
+    data: &[StringRecord],
+    col_index: usize,
+) -> Result<Vec<StringRecord>, Box<dyn Error>> {
     let mut updated_data = Vec::with_capacity(data.len());
 
     for row in data {
@@ -99,7 +103,10 @@ pub fn calc_log(data: &[StringRecord], col_index: usize) -> Result<Vec<StringRec
     Ok(updated_data)
 }
 
-pub fn processed(data: &[StringRecord],col_index: usize,) -> Result<Vec<StringRecord>, Box<dyn Error>> {
+pub fn processed(
+    data: &[StringRecord],
+    col_index: usize,
+) -> Result<Vec<StringRecord>, Box<dyn Error>> {
     let with_sqrt = calc_sqrt(data, col_index)?;
     let with_log = calc_log(&with_sqrt, col_index)?;
     Ok(with_log)
@@ -109,40 +116,50 @@ pub fn processed(data: &[StringRecord],col_index: usize,) -> Result<Vec<StringRe
 //* МЕТОДЫ МНОГОПОТОЧНОЙ ОБРАБОТКИ ДАННЫХ
 //*
 
-pub fn multi_threading_sqrt(data: &[StringRecord], col_index: usize) -> Result<Vec<StringRecord>, Box<dyn Error + Send + Sync>> {
+pub fn multi_threading_sqrt(
+    data: &[StringRecord],
+    col_index: usize,
+) -> Result<Vec<StringRecord>, Box<dyn Error + Send + Sync>> {
     data.par_iter()
-        .map(|record| -> Result<StringRecord, Box<dyn Error + Send + Sync>> {
-            let value = record
-                .get(col_index)
-                .ok_or_else(|| format!("row has no column {col_index}"))?
-                .trim()
-                .parse::<f64>()?;
+        .map(
+            |record| -> Result<StringRecord, Box<dyn Error + Send + Sync>> {
+                let value = record
+                    .get(col_index)
+                    .ok_or_else(|| format!("row has no column {col_index}"))?
+                    .trim()
+                    .parse::<f64>()?;
 
-            let squared = (value * value).to_string();
+                let squared = (value * value).to_string();
 
-            Ok(record
-                .iter()
-                .chain(std::iter::once(squared.as_str()))
-                .collect::<StringRecord>())
-        })
+                Ok(record
+                    .iter()
+                    .chain(std::iter::once(squared.as_str()))
+                    .collect::<StringRecord>())
+            },
+        )
         .collect()
 }
 
-pub fn multi_threading_log(data: &[StringRecord], col_index: usize) -> Result<Vec<StringRecord>, Box<dyn Error + Send + Sync>> {
+pub fn multi_threading_log(
+    data: &[StringRecord],
+    col_index: usize,
+) -> Result<Vec<StringRecord>, Box<dyn Error + Send + Sync>> {
     data.par_iter()
-        .map(|record| -> Result<StringRecord, Box<dyn Error + Send + Sync>> {
-            let value = record
-                .get(col_index)
-                .ok_or_else(|| format!("row has no column {col_index}"))?
-                .trim()
-                .parse::<f64>()?;
+        .map(
+            |record| -> Result<StringRecord, Box<dyn Error + Send + Sync>> {
+                let value = record
+                    .get(col_index)
+                    .ok_or_else(|| format!("row has no column {col_index}"))?
+                    .trim()
+                    .parse::<f64>()?;
 
-            let log = value.log10().to_string();
+                let log = value.log10().to_string();
 
-            Ok(record
-                .iter()
-                .chain(std::iter::once(log.as_str()))
-                .collect::<StringRecord>())
-        })
+                Ok(record
+                    .iter()
+                    .chain(std::iter::once(log.as_str()))
+                    .collect::<StringRecord>())
+            },
+        )
         .collect()
 }

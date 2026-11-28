@@ -10,7 +10,6 @@ use crate::reader_impl::CsvSource;
 use crate::storage::{cleanup_chunks, merge_chunks, write_chunk};
 use crate::value::DataType;
 
-
 #[derive(Debug, Clone)]
 pub struct PipelineConfig {
     pub input: PathBuf,
@@ -19,7 +18,7 @@ pub struct PipelineConfig {
     pub chunk_size: usize,
     pub value_column: String,
     pub dtypes: Vec<DataType>,
-    pub keep_temp: bool
+    pub keep_temp: bool,
 }
 #[derive(Default, Debug)]
 pub struct StageTimings {
@@ -44,7 +43,7 @@ const TRANSFORM_COLS_NAMES: [&str; 2] = ["Value_squared", "Value_log10"];
 fn transform_row(row: &StringRecord, col_index: usize) -> Result<StringRecord, PipelineError> {
     let value = row
         .get(col_index)
-        .ok_or_else(||format!("row has no column {col_index}"))?
+        .ok_or_else(|| format!("row has no column {col_index}"))?
         .trim()
         .parse::<f64>()?;
 
@@ -56,11 +55,13 @@ fn transform_row(row: &StringRecord, col_index: usize) -> Result<StringRecord, P
         .iter()
         .chain(std::iter::once(squared.as_str()))
         .chain(std::iter::once(log.as_str()))
-        .collect()
-    )
+        .collect())
 }
 
-pub fn processed_par(data: &[StringRecord], col_index: usize) -> Result<Vec<StringRecord>, PipelineError> {
+pub fn processed_par(
+    data: &[StringRecord],
+    col_index: usize,
+) -> Result<Vec<StringRecord>, PipelineError> {
     data.par_iter()
         .map(|row| transform_row(row, col_index))
         .collect()
@@ -84,7 +85,9 @@ pub fn run(cfg: &PipelineConfig) -> Result<PipelineStats, PipelineError> {
     let mut timings = StageTimings::default();
     loop {
         let t = Instant::now();
-        let Some(chunk) = source.next_chunk()? else { break };
+        let Some(chunk) = source.next_chunk()? else {
+            break;
+        };
         timings.read += t.elapsed();
 
         rows += chunk.len();
@@ -93,7 +96,9 @@ pub fn run(cfg: &PipelineConfig) -> Result<PipelineStats, PipelineError> {
         let processed_chunk = processed_par(&chunk, value_idx)?;
         timings.process += t.elapsed();
 
-        let path = cfg.temp_dir.join(format!("chunk_{:06}.csv", chunk_files.len()));
+        let path = cfg
+            .temp_dir
+            .join(format!("chunk_{:06}.csv", chunk_files.len()));
 
         let t = Instant::now();
         write_chunk(&path, &out_headers, &processed_chunk)?;
@@ -121,9 +126,7 @@ pub fn run(cfg: &PipelineConfig) -> Result<PipelineStats, PipelineError> {
             process: timings.process,
             write: timings.write,
             merge: timings.merge,
-            cleanup: timings.cleanup
-            }
-        }
-    )
+            cleanup: timings.cleanup,
+        },
+    })
 }
-

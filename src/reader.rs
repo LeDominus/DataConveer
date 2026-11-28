@@ -1,10 +1,9 @@
-use std::fs::{self, File};
 use std::error::Error;
+use std::fs::{self, File};
 
 // Чтение csv файла
 pub fn read_csv(file_path: &str) -> Result<Vec<csv::StringRecord>, Box<dyn Error>> {
-    
-    // "?"" — это оператор проброса ошибки. Он читается так: 
+    // "?"" — это оператор проброса ошибки. Он читается так:
     // «если значение Ok — распакуй его и продолжай;
     // если Err — немедленно верни эту ошибку из текущей функции».
     let file = File::open(file_path)?;
@@ -29,7 +28,10 @@ pub fn inspect_csv(path: &str) -> Result<(), Box<dyn Error>> {
 }
 
 // Запись csv файла
-pub fn write_csv(output_path: &str, headers: &[&str], data: &[csv::StringRecord],
+pub fn write_csv(
+    output_path: &str,
+    headers: &[&str],
+    data: &[csv::StringRecord],
 ) -> Result<(), Box<dyn Error>> {
     let mut wtr = csv::Writer::from_path(output_path)?;
     wtr.write_record(headers)?;
