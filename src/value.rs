@@ -1,4 +1,5 @@
 use crate::error::PipelineError;
+use std::fmt::Write as _;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DataType {
@@ -18,8 +19,6 @@ pub enum Value {
 }
 
 impl DataType {
-    /// Пустая строка -> Value::Null.
-    /// Несоответствие типу -> Err с понятным сообщением.
     pub fn parse(self, raw: &str) -> Result<Value, PipelineError> {
         match self {
             DataType::Int if raw.trim().is_empty() => Ok(Value::Null),
@@ -61,15 +60,25 @@ impl Value {
         }
     }
 
-    /// Обратное преобразование в поле CSV. Для Float — ровно `to_string()`,
-    /// чтобы формат совпадал с текущим выводом пайплайна.
-    pub fn to_field(&self) -> String {
+    pub fn write_field(&self, out: &mut String) {
         match self {
-            Value::Null => String::new(),
-            Value::Int(v) => v.to_string(),
-            Value::Float(v) => v.to_string(),
-            Value::Bool(v) => v.to_string(),
-            Value::Str(v) => v.clone(),
+            Value::Null => {}
+            Value::Int(v) => {
+                let _ = write!(out, "{v}");
+            }
+            Value::Float(v) => {
+                let _ = write!(out, "{v}");
+            }
+            Value::Bool(v) => {
+                let _ = write!(out, "{v}");
+            }
+            Value::Str(v) => out.push_str(v),
         }
+    }
+
+    pub fn to_field(&self) -> String {
+        let mut out = String::new();
+        self.write_field(&mut out);
+        out
     }
 }

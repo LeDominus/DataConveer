@@ -3,6 +3,7 @@
 //! `src/main.rs` is a thin binary that only parses config and calls `pipeline::run`.
 //! Integration tests in `tests/` import this crate as `data_conveer`.
 
+pub mod chunk;
 pub mod error;
 pub mod expressions;
 pub mod pipeline;

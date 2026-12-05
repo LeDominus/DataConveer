@@ -3,11 +3,14 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use csv::StringRecord;
-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
+use crate::chunk::ChunkFiles;
 use crate::error::PipelineError;
+use crate::expressions::{BinaryOp, Expr, UnaryOp};
+use crate::projection::Projection;
 use crate::reader_impl::CsvSource;
-use crate::storage::{cleanup_chunks, merge_chunks, write_chunk};
+use crate::schema::Schema;
+use crate::storage::{merge_chunks, write_chunk};
 use crate::value::DataType;
 
 #[derive(Debug, Clone)]
@@ -37,49 +40,44 @@ pub struct PipelineStats {
     pub stages: StageTimings,
 }
 
-// Если нужно убрать\добавить колонку - меняю цифру + вставляю\убираю название
-const TRANSFORM_COLS_NAMES: [&str; 2] = ["Value_squared", "Value_log10"];
-
-fn transform_row(row: &StringRecord, col_index: usize) -> Result<StringRecord, PipelineError> {
-    let value = row
-        .get(col_index)
-        .ok_or_else(|| format!("row has no column {col_index}"))?
-        .trim()
-        .parse::<f64>()?;
-
-    // TODO: подумать над тем, как добавлять пользовательские операции
-    let squared = (value * value).to_string();
-    let log = value.log10().to_string();
-
-    Ok(row
+fn build_projection(
+    schema: &Schema,
+    value_idx: usize,
+    value_column: &str,
+) -> Result<Projection, PipelineError> {
+    let mut outputs: Vec<(String, Expr)> = schema
+        .columns()
         .iter()
-        .chain(std::iter::once(squared.as_str()))
-        .chain(std::iter::once(log.as_str()))
-        .collect())
-}
+        .enumerate()
+        .map(|(position, column)| (column.name().to_string(), Expr::Col(position)))
+        .collect();
 
-pub fn processed_par(
-    data: &[StringRecord],
-    col_index: usize,
-) -> Result<Vec<StringRecord>, PipelineError> {
-    data.par_iter()
-        .map(|row| transform_row(row, col_index))
-        .collect()
+    let squared = Expr::Binary(
+        BinaryOp::Mul,
+        Box::new(Expr::Col(value_idx)),
+        Box::new(Expr::Col(value_idx)),
+    );
+    let log10 = Expr::Unary(UnaryOp::Log10, Box::new(Expr::Col(value_idx)));
+
+    outputs.push((format!("{value_column}_squared"), squared));
+    outputs.push((format!("{value_column}_log10"), log10));
+
+    Projection::new(outputs)
 }
 
 pub fn run(cfg: &PipelineConfig) -> Result<PipelineStats, PipelineError> {
     let started = Instant::now();
     fs::create_dir_all(&cfg.temp_dir)?;
 
+    let mut chunks = ChunkFiles::new(cfg.keep_temp);
+    let mut chunk_idx = 0usize;
+
     let mut source = CsvSource::open(&cfg.input, cfg.chunk_size, &cfg.dtypes)?;
-    let value_idx = source.schema().index_of_or_err(&cfg.value_column)?;
-    let mut out_headers = source.schema().to_headers();
+    let schema = source.schema().clone();
+    let value_idx = schema.index_of_or_err(&cfg.value_column)?;
+    let projection = build_projection(&schema, value_idx, &cfg.value_column)?;
+    let out_headers = StringRecord::from(projection.headers());
 
-    for col_name in TRANSFORM_COLS_NAMES.iter() {
-        out_headers.push_field(col_name);
-    }
-
-    let mut chunk_files: Vec<PathBuf> = Vec::new();
     let mut rows = 0usize;
 
     let mut timings = StageTimings::default();
@@ -93,32 +91,29 @@ pub fn run(cfg: &PipelineConfig) -> Result<PipelineStats, PipelineError> {
         rows += chunk.len();
 
         let t = Instant::now();
-        let processed_chunk = processed_par(&chunk, value_idx)?;
+        let processed_chunk = projection.project_chunk_par(&schema, &chunk)?;
         timings.process += t.elapsed();
 
-        let path = cfg
-            .temp_dir
-            .join(format!("chunk_{:06}.csv", chunk_files.len()));
+        let path = cfg.temp_dir.join(format!("chunk_{:06}.csv", chunk_idx));
+        chunk_idx += 1;
+        let path = chunks.register(path);
 
         let t = Instant::now();
-        write_chunk(&path, &out_headers, &processed_chunk)?;
+        write_chunk(path, &out_headers, &processed_chunk)?;
         timings.write += t.elapsed();
-
-        chunk_files.push(path);
     }
 
     let t = Instant::now();
-    merge_chunks(&chunk_files, &out_headers, &cfg.output)?;
+    merge_chunks(&chunks.paths, &out_headers, &cfg.output)?;
     timings.merge = t.elapsed();
 
+    let chunk_count = chunks.paths.len();
     let t = Instant::now();
-    if !cfg.keep_temp {
-        cleanup_chunks(&chunk_files);
-    }
+    drop(chunks);
     timings.cleanup = t.elapsed();
 
     Ok(PipelineStats {
-        chunks: chunk_files.len(),
+        chunks: chunk_count,
         rows,
         elapsed: started.elapsed(),
         stages: StageTimings {

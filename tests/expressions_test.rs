@@ -211,8 +211,14 @@ fn float_div_by_negative_zero_is_err() {
 
 #[test]
 fn mixed_int_float_is_float() {
-    assert_eq!(add(int(2), float(0.5)).eval(&[]).unwrap(), Value::Float(2.5));
-    assert_eq!(add(float(0.5), int(2)).eval(&[]).unwrap(), Value::Float(2.5));
+    assert_eq!(
+        add(int(2), float(0.5)).eval(&[]).unwrap(),
+        Value::Float(2.5)
+    );
+    assert_eq!(
+        add(float(0.5), int(2)).eval(&[]).unwrap(),
+        Value::Float(2.5)
+    );
 }
 
 #[test]

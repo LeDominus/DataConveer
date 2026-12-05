@@ -1,7 +1,7 @@
-//! Сравнение последовательной и параллельной обработки `calc_sqrt`.
+//! Сравнение последовательной и параллельной обработки проекции.
 //!
 //! Запуск:
-//!   cargo test --release -- --nocapture sqrt
+//!   cargo test --release -- --nocapture speed
 //!
 //! В debug-сборке тест работает на маленьком синтетическом наборе:
 //! замерять скорость в debug бессмысленно, там оптимизации выключены.
@@ -11,17 +11,54 @@ use std::time::{Duration, Instant};
 
 use csv::StringRecord;
 
-use data_conveer::processor::{calc_sqrt, multi_threading_sqrt};
-use data_conveer::reader::read_csv;
+use data_conveer::expressions::{BinaryOp, Expr, UnaryOp};
+use data_conveer::projection::Projection;
+use data_conveer::schema::{Column, Schema};
+use data_conveer::value::DataType;
 
-/// Сколько строк генерировать, если реального файла нет (release).
+/// Сколько строк генерировать в release-сборке.
 const SYNTHETIC_ROWS_RELEASE: usize = 200_000;
 /// Сколько строк генерировать в debug-сборке, чтобы `cargo test` не висел.
 const SYNTHETIC_ROWS_DEBUG: usize = 20_000;
 /// Сколько раз повторять замер, чтобы сгладить шум планировщика ОС.
 const RUNS: usize = 3;
-/// Номер колонки `Value` в тестовом CSV.
+/// Номер колонки `Value` в тестовом наборе.
 const VALUE_COLUMN: usize = 1;
+
+fn schema() -> Schema {
+    Schema::new(vec![
+        Column::new("Timestamp", DataType::Str),
+        Column::new("Value", DataType::Float),
+    ])
+    .expect("schema must be valid")
+}
+
+/// Та же проекция, что собирает `pipeline::run`.
+fn projection() -> Projection {
+    let value = || Expr::Col(VALUE_COLUMN);
+
+    Projection::new(vec![
+        ("Timestamp".into(), Expr::Col(0)),
+        ("Value".into(), Expr::Col(VALUE_COLUMN)),
+        (
+            "Value_squared".into(),
+            Expr::Binary(BinaryOp::Mul, Box::new(value()), Box::new(value())),
+        ),
+        (
+            "Value_log10".into(),
+            Expr::Unary(UnaryOp::Log10, Box::new(value())),
+        ),
+    ])
+    .expect("projection must be valid")
+}
+
+fn rows_count() -> usize {
+    if cfg!(debug_assertions) {
+        SYNTHETIC_ROWS_DEBUG
+    } else {
+        SYNTHETIC_ROWS_RELEASE
+    }
+}
 
 /// Тестовые данные: тот же формат, что у `data/test_csv.csv`.
 fn synthetic_rows(n: usize) -> Vec<StringRecord> {
@@ -34,24 +71,6 @@ fn synthetic_rows(n: usize) -> Vec<StringRecord> {
             ])
         })
         .collect()
-}
-
-/// Берём реальный файл, если он есть; иначе — синтетику.
-fn load_rows() -> (Vec<StringRecord>, &'static str) {
-    if cfg!(debug_assertions) {
-        return (
-            synthetic_rows(SYNTHETIC_ROWS_DEBUG),
-            "synthetic (debug build, timings are meaningless)",
-        );
-    }
-
-    match read_csv("data/test_csv.csv") {
-        Ok(rows) if !rows.is_empty() => (rows, "data/test_csv.csv"),
-        _ => (
-            synthetic_rows(SYNTHETIC_ROWS_RELEASE),
-            "synthetic (data/test_csv.csv not found)",
-        ),
-    }
 }
 
 /// Лучшее время из `runs` прогонов: минимум устойчивее среднего,
@@ -70,35 +89,43 @@ fn best_of<T>(runs: usize, mut f: impl FnMut() -> T) -> (T, Duration) {
 }
 
 #[test]
-fn parallel_sqrt_matches_sequential() {
-    let (rows, source) = load_rows();
+fn parallel_projection_matches_sequential() {
+    let rows = synthetic_rows(rows_count());
+    let projection = projection();
+    let schema = schema();
 
-    let sequential = calc_sqrt(&rows, VALUE_COLUMN).expect("sequential calc_sqrt failed");
-    let parallel = multi_threading_sqrt(&rows, VALUE_COLUMN).expect("parallel calc_sqrt failed");
+    let sequential = projection
+        .project_chunk(&schema, &rows)
+        .expect("sequential projection failed");
+    let parallel = projection
+        .project_chunk_par(&schema, &rows)
+        .expect("parallel projection failed");
 
-    assert_eq!(
-        sequential.len(),
-        parallel.len(),
-        "different row count (source: {source})"
-    );
+    assert_eq!(sequential.len(), parallel.len(), "different row count");
 
     for (i, (a, b)) in sequential.iter().zip(parallel.iter()).enumerate() {
-        assert_eq!(a, b, "row {i} differs (source: {source})");
+        assert_eq!(a, b, "row {i} differs");
     }
 }
 
 #[test]
-fn sqrt_speed_comparison() {
-    let (rows, source) = load_rows();
+fn projection_speed_comparison() {
+    let rows = synthetic_rows(rows_count());
+    let projection = projection();
+    let schema = schema();
     let n = rows.len();
 
     let (sequential, seq_time) = best_of(RUNS, || {
-        calc_sqrt(&rows, VALUE_COLUMN).expect("sequential failed")
+        projection
+            .project_chunk(&schema, &rows)
+            .expect("sequential failed")
     });
     drop(sequential); // не держим в памяти оба результата одновременно
 
     let (parallel, par_time) = best_of(RUNS, || {
-        multi_threading_sqrt(&rows, VALUE_COLUMN).expect("parallel failed")
+        projection
+            .project_chunk_par(&schema, &rows)
+            .expect("parallel failed")
     });
     drop(parallel);
 
@@ -106,18 +133,17 @@ fn sqrt_speed_comparison() {
     let par_rate = n as f64 / par_time.as_secs_f64();
     let speedup = seq_time.as_secs_f64() / par_time.as_secs_f64();
 
-    println!("\n=== calc_sqrt speed test ===");
-    println!("source:         {source}");
+    println!("\n=== projection speed test ===");
     println!("rows:           {n}");
     println!("rayon threads:  {}", rayon::current_num_threads());
     println!("runs:           {RUNS} (best time)");
     println!("sequential:     {seq_time:.2?}   {seq_rate:.0} rows/s");
     println!("parallel:       {par_time:.2?}   {par_rate:.0} rows/s");
     println!("speedup:        {speedup:.2}x");
-    println!("============================\n");
+    println!("=============================\n");
 
     if cfg!(debug_assertions) {
-        println!("NOTE: debug build — run `cargo test --release -- --nocapture sqrt`");
+        println!("NOTE: debug build — run `cargo test --release -- --nocapture speed`");
     }
 
     // Проверяем не скорость (она зависит от машины), а что замеры состоялись.
