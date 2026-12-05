@@ -1,5 +1,5 @@
 use crate::error::PipelineError;
-use csv::{ReaderBuilder, StringRecord, Writer};
+use csv::{StringRecord, Writer, WriterBuilder};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -70,21 +70,6 @@ impl NamedTempFile {
     }
 }
 
-pub fn write_chunk(
-    path: &Path,
-    headers: &StringRecord,
-    rows: &[StringRecord],
-) -> Result<(), PipelineError> {
-    let mut wtr = Writer::from_path(path)?;
-    wtr.write_record(headers)?;
-
-    for row in rows {
-        wtr.write_record(row)?;
-    }
-    wtr.flush()?;
-    Ok(())
-}
-
 impl Write for NamedTempFile {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.file.write(buf)
@@ -108,28 +93,45 @@ pub fn merge_chunks(
     headers: &StringRecord,
     output: &Path,
 ) -> Result<(), PipelineError> {
-    let dir = output.parent().unwrap_or(Path::new("."));
-    // let tmp_output = PathBuf::from(format!("{}.tmp", output.display()));
+    let dir = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let tmp = NamedTempFile::new_in(dir)?;
+    let mut dst = &tmp;
 
     {
-        let mut wtr = Writer::from_writer(&tmp);
+        let mut wtr = Writer::from_writer(&mut dst);
         wtr.write_record(headers)?;
-
-        for chunk_path in chunks {
-            let mut rdr = ReaderBuilder::new()
-                .has_headers(true)
-                .from_path(chunk_path)?;
-
-            for record in rdr.records() {
-                wtr.write_record(&record?)?;
-            }
-        }
-
         wtr.flush()?;
     }
 
+    for path in chunks {
+        io::copy(&mut File::open(path)?, &mut dst)?;
+    }
+
     tmp.persist(output).map_err(|e| e.error)?;
+    Ok(())
+}
+
+pub fn write_chunk(path: &Path, rows: &[StringRecord]) -> Result<(), PipelineError> {
+    let file = File::create(path)?;
+    let mut wtr = WriterBuilder::new()
+        .buffer_capacity(1 << 20)
+        .from_writer(file);
+
+    for row in rows {
+        wtr.write_record(row)?;
+    }
+    wtr.flush()?;
+    Ok(())
+}
+
+pub fn write_chunk_bytes(path: &Path, segments: &[Vec<u8>]) -> Result<(), PipelineError> {
+    let mut file = File::create(path)?;
+    for seg in segments {
+        file.write_all(seg)?;
+    }
     Ok(())
 }
 

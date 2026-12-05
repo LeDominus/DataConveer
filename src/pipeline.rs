@@ -10,7 +10,7 @@ use crate::expressions::{BinaryOp, Expr, UnaryOp};
 use crate::projection::Projection;
 use crate::reader_impl::CsvSource;
 use crate::schema::Schema;
-use crate::storage::{merge_chunks, write_chunk};
+use crate::storage::{merge_chunks, write_chunk_bytes};
 use crate::value::DataType;
 
 #[derive(Debug, Clone)]
@@ -91,7 +91,7 @@ pub fn run(cfg: &PipelineConfig) -> Result<PipelineStats, PipelineError> {
         rows += chunk.len();
 
         let t = Instant::now();
-        let processed_chunk = projection.project_chunk_par(&schema, &chunk)?;
+        let segments = projection.project_chunk_bytes_par(&schema, &chunk)?;
         timings.process += t.elapsed();
 
         let path = cfg.temp_dir.join(format!("chunk_{:06}.csv", chunk_idx));
@@ -99,7 +99,7 @@ pub fn run(cfg: &PipelineConfig) -> Result<PipelineStats, PipelineError> {
         let path = chunks.register(path);
 
         let t = Instant::now();
-        write_chunk(path, &out_headers, &processed_chunk)?;
+        write_chunk_bytes(path, &segments)?;
         timings.write += t.elapsed();
     }
 

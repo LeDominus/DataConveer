@@ -10,6 +10,8 @@ use crate::{
     value::Value,
 };
 
+const SEGMENT_ROWS: usize = 8192;
+
 #[derive(Debug, Clone)]
 pub struct Projection {
     outputs: Vec<(String, Expr)>,
@@ -107,6 +109,51 @@ impl Projection {
     ) -> Result<StringRecord, PipelineError> {
         self.project_into(schema, record, index, bufs)?;
         Ok(std::mem::take(&mut bufs.record))
+    }
+
+    pub fn project_chunk_bytes_par(
+        &self,
+        schema: &Schema,
+        rows: &[StringRecord],
+    ) -> Result<Vec<Vec<u8>>, PipelineError> {
+        rows.par_chunks(SEGMENT_ROWS)
+            .enumerate()
+            .map_init(RowBuffers::default, |bufs, (seg, part)| {
+                let mut wtr = csv::WriterBuilder::new()
+                    .has_headers(false)
+                    .from_writer(Vec::with_capacity(part.len() * 64));
+                for (i, record) in part.iter().enumerate() {
+                    let index = seg * SEGMENT_ROWS + i; // глобальный номер для сообщений об ошибках
+                    self.project_into_writer(schema, record, index, bufs, &mut wtr)?;
+                }
+                wtr.into_inner()
+                    .map_err(|e| PipelineError::from(e.into_error()))
+            })
+            .collect()
+    }
+
+    pub fn project_into_writer<W: std::io::Write>(
+        &self,
+        schema: &Schema,
+        record: &StringRecord,
+        index: usize,
+        bufs: &mut RowBuffers,
+        wtr: &mut csv::Writer<W>,
+    ) -> Result<(), PipelineError> {
+        schema
+            .parse_record_into(record, &mut bufs.values)
+            .map_err(|e| format!("row {index}: {e}"))?;
+
+        for (name, expr) in &self.outputs {
+            let value = expr
+                .eval(&bufs.values)
+                .map_err(|e| format!("row {index}: output column '{name}': {e}"))?;
+            bufs.text.clear();
+            value.write_field(&mut bufs.text);
+            wtr.write_field(&bufs.text)?;
+        }
+        wtr.write_record(None::<&[u8]>)?;
+        Ok(())
     }
 
     pub fn len(&self) -> usize {

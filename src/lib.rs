@@ -9,7 +9,6 @@ pub mod expressions;
 pub mod pipeline;
 pub mod processor;
 pub mod projection;
-pub mod reader;
 pub mod reader_impl;
 pub mod schema;
 pub mod storage;

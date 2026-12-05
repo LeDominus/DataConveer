@@ -22,7 +22,10 @@ impl CsvSource {
             return Err("chunk_size must be greater than zero".into());
         }
 
-        let mut rdr = ReaderBuilder::new().has_headers(true).from_path(path)?;
+        let mut rdr = ReaderBuilder::new()
+            .buffer_capacity(1 << 20)
+            .has_headers(true)
+            .from_path(path)?;
         let schema = Schema::from_headers(rdr.headers()?, dtypes)?;
 
         Ok(Self {
