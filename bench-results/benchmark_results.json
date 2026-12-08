@@ -1,0 +1,19 @@
+{
+  "implementation": "python",
+  "language": "python",
+  "version": "3.11.9",
+  "input": "data\\test_csv.csv",
+  "output": "data\\processed_csv.csv",
+  "chunk_size": 100000,
+  "keep_temp": false,
+  "chunks": 20,
+  "rows": 2000000,
+  "elapsed": 13.786046799999895,
+  "stages": {
+    "read": 2.614323500019964,
+    "process": 8.834822899952997,
+    "write": 2.0883175999915693,
+    "merge": 0.21889869999722578,
+    "cleanup": 0.028708099998766556
+  }
+}

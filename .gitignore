@@ -1,2 +1,4 @@
 /target
 data/
+docs/
+scripts/make_charts.py
